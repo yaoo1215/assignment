@@ -7,7 +7,9 @@ from transformer_lab_code.layers import softmax  # noqa: F401 -- G2 使用
 
 def last_logits(logits):
     """G1：[B,T,V] → [B,V]。生成时只使用最后一个位置的预测。"""
-    raise NotImplementedError("TODO G1: last_logits")
+    if logits.ndim != 3:
+        raise ValueError("logits必须是[B,T,V])")
+    return logits[:, -1, :]
 
 
 def temperature_probabilities(logits, temperature):
@@ -16,8 +18,9 @@ def temperature_probabilities(logits, temperature):
     输入为 logits，输出为最后一维上的概率；复用本阶段的 softmax。
     greedy 分支由框架单独处理，不能把 temperature=0 代入除法。
     """
-    raise NotImplementedError("TODO G2: temperature_probabilities")
-
+    if temperature <= 0:
+        raise ValueError("temperature必须大于0")
+    return softmax(logits / temperature, dim = -1)
 
 def nucleus_keep(sorted_probs, top_p):
     """G3：返回 bool mask，保留概率降序排列后累计达到 top_p 的最短前缀。
@@ -26,7 +29,14 @@ def nucleus_keep(sorted_probs, top_p):
     必须包含首次使累计概率达到/超过阈值的 token，至少保留一个。
     k = min{m ≥ 1 : Σ_{j=1}^m p_j ≥ top_p}；保留前 k 项。
     """
-    raise NotImplementedError("TODO G3: nucleus_keep")
+    if not (0.0 < top_p <= 1.0):
+        raise ValueError("top_p 必须满足 0 < top_p <= 1")
+    cumsum = torch.cumsum(sorted_probs, dim=-1)
+    prev_cumsum = torch.zeros_like(cumsum)
+    prev_cumsum[..., 1:] = cumsum[..., :-1]
+    keep = prev_cumsum < top_p
+    keep[..., 0] = True 
+    return keep
 
 
 def sample_next(logits, temperature=1.0, top_p=1.0, generator=None):
