@@ -1,0 +1,15 @@
+{
+  "milestone": 4,
+  "report": "report.md",
+  "curve": "curve.svg",
+  "runs": [
+    {
+      "role": "pilot",
+      "path": "../reports/m4_submission"
+    }
+  ],
+  "verification": "../reports/m4_submission/verification.json",
+  "samples": [
+    "../reports/m4_submission/sample.json"
+  ]
+}

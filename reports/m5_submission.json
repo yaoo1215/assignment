@@ -1,0 +1,22 @@
+{
+  "milestone": 5,
+  "report": "report.md",
+  "curve": "curves/learning_rate_tokens.svg",
+  "comparison": "tokens",
+  "hypothesis": "固定模型和数据后，比较 max_lr=0.001 与 0.0025 对最终验证损失的影响。",
+  "runs": [
+    {
+      "role": "baseline",
+      "path": "../reports/m5_evidence/runs/m5_lr_base"
+    },
+    {
+      "role": "candidate",
+      "path": "../reports/m5_evidence/runs/m5_lr_0p0025_full"
+    }
+  ],
+  "samples": [
+    "../reports/m5_evidence/samples/m5_generate_lr_0p001_seed42.json",
+    "../reports/m5_evidence/samples/m5_generate_lr_0p0025_seed42.json"
+  ],
+  "comparison_explanation": "两组使用相同模型、数据、验证设置和训练 token 数；只改变最大学习率。"
+}

@@ -2,20 +2,21 @@
 
 ## 1. 基本信息
 
-- 姓名/学号：待填
-- 代码 commit：`3b96687`（A1–A4、C1–C2、B1–B3 的实现位于工作区修改，尚未提交；提交后请更新此处）
-- 环境：Windows 11 家庭版（中文版），Python 3.13.18，`uv` 0.13.8，CPU-only
-  硬件：Intel Core i7-14650HX（16 核 / 24 逻辑线程），31.7 GB 内存
+- 姓名/学号：姚天佑 525033910026
+- 环境
+  - Windows 11 ，Intel Core i7-14650HX（16 核 / 24 逻辑线程），32 GB 内存
+  - 实验环境：WSL2 Ubuntu，Python 3.13.18，`uv` 0.13.7
+  - M1 的全部实验只在 CPU 上完成
 
 ## 2. 验收命令与结果
 
 ```text
+# WSL2 Ubuntu
 uv run python -m lab_tools.check m1
-→ 49 passed in 0.84s
-```
+→ 49 passed in 0.20s
 
 覆盖 A1–A4（加权计数、平局选择、非重叠合并、登记）、C1–C2（按 merge rank 编码、拼接 bytes 后解码）以及设施测试。
-另外，选做 B 版测试也通过：
+另外，选做 B 版测试也通过（WSL）：
 
 ```text
 uv run pytest tokenizer_lab_tests/test_incremental.py -q
@@ -33,7 +34,9 @@ uv run python -m tokenizer_lab_code.cli train --cache var/m1/counts.json --varia
 
 - 唯一 pre-token 数：33；pre-token 总出现次数：62
 - 目标词表：280；实际词表：280 = 256 个基础字节 + 1 个特殊 token `<|endoftext|>` + 23 个合并，`merges = 23`
+- 缓存与模型文件：`var/m1/counts.json`（sha256 `edb29039…f155dd61`）、`var/m1/tokenizer.json`（sha256 `1dca32d3…b63d1233`）
 - 计时（CLI 元数据）：读缓存 `input_seconds ≈ 0.0016 s`，BPE 训练 `training_seconds ≈ 0.0015 s`
+- 完整 23 轮 trace 保存在 `var/m1/tokenizer.json` 的 `trace` 字段中，下表只摘前 8 轮
 
 前 8 轮合并（频率为当轮加权 pair 频次）：
 
@@ -48,34 +51,22 @@ uv run python -m tokenizer_lab_code.cli train --cache var/m1/counts.json --varia
 | 6 | `0d` + `0a` | 5 | `\r\n` (0d0a) |
 | 7 | `ef` + `bc` | 3 | 全角标点的前两个字节 (efbc) |
 
-几点观察：
-
-- 语料是 CRLF，所以 `\r\n` 作为一个 pair 在早期就被合并（0d0a），解码时再把 CRLF 还原出来。
-- 中文只有少量高频字被合并完整：`e5a5`+`bd`→`好`，`e4bd`+`a0`→`你`，再合并成 `你好`；`世界` 频次低，仍是逐字节 token。这说明 BPE 的合并完全由频次驱动，没有“按字符”的先验。
-- emoji 🙂（`f0 9f 99 82`）只出现一次，因此保持 4 个单字节 token。
-- 第 7 轮 `ef`+`bc` 是“半个汉字/全角字符”的字节前缀，后面 `efbc`+`8c`→`，`；这说明 token 边界与 UTF-8 字符边界无关，解码必须先把所有 bytes 拼起来。
 
 ## 4. `aaa` 的统计与合并为何不同
 
-`Word(tokens, frequency)` 中，**一个 pre-token 出现多少次**与**它内部某个 pair 出现多少次**是两件事。A1 的 `count_pairs` 对每个 Word 调用 `adjacent_pairs`，得到重叠的局部计数，再乘以 `word.frequency`。
+统计按重叠位置计数，合并按非重叠从左向右扫描，两者规则不同：
 
-本语料中 `(a, a)` 的加权频次为 6：
-
-- `Word((a,a,a,a), 1)` → 局部 `(a,a)` 计 3 次
-- `Word((" ",a,a,a), 1)` → 局部 `(a,a)` 计 2 次
-- `Word((" ",a,a), 1)` → 局部 `(a,a)` 计 1 次
-- 合计 3 + 2 + 1 = 6，因此在第 4 轮被选中
-
-但 A3 的 `merge_sequence` 是**从左向右、单次扫描、非重叠**的：`aaa` 只有第一个 `aa` 被合并，得到 `(aa, a)`，而不是 `(a, aa)`，也不是 `(aaa,)`；`aaaa` 得到 `(aa, aa)`。于是“统计时按重叠位置计数、合并时按非重叠消费”两者并不矛盾：前者决定选哪个 pair，后者决定一次合并把序列改成什么。编码阶段也复用 `merge_sequence`，对选中的最低 rank pair 反复合并，因此 `aaa` 的编码是 `[aa, a]`（`aa` 在词表中，`a` 是单字节）。
+统计：计算重叠的局部pair次数，再乘以`word.frequency`。`(a, a)`在`aaaa`、` aaa`、` aa`中分别贡献 3、2、1 次，总计6次，在第4轮被选中
+合并：单次从左向右非重叠替换，遇到匹配的 pair 合并后直接跳过这两个位置。因此 `aaa`→`(aa, a)`，`aaaa`→`(aa, aa)`。
 
 ## 5. tie-break 与编码 merge rank 的含义
 
-- **tie-break**：频次相同时比较 pair 的 **bytes 元组**字典序，取较大者。例如第 1 轮 `(a,n)` 与 `(t,he)` 频次都是 7，`('t','he') > ('a','n')`，所以先选 `(t,he)`；第 3、4 轮 `(a,t)` 与 `(a,a)` 都是 6，先选 `(a,t)`。选择规则与 Counter 的插入顺序无关，保证结果可复现。若按拼接后的 bytes 比较，`ab+c` 与 `a+bc` 都会得到 `abc`，会产生歧义，因此必须比较元组本身。
-- **merge rank**：`merges` 列表的下标，即该合并在训练中诞生的顺序。编码新文本时，`encode_pretoken` 每步在**当前符号序列中找出 rank 最小（训练中最早出现）的相邻 pair** 并合并，重复到没有可合并 pair 为止。它不使用当前文本的频次，也不做最长匹配，因此 `Tokenizer` 对同一段 text 的切分与训练时的合并历史一致。
+tie-break：频次相同时按元组字典序取大，不能拼成bytes再比，否则`ab+c`和`a+bc`都是`abc`，会有歧义。
+merge rank：即该pair在`merges`列表中的下标。编码时每步只在当前序列里挑rank最小的相邻pair合并，直到无pair可合。
 
 ## 6. 中文、emoji、特殊 token 的编码解码记录
 
-模型：`var/m1/tokenizer.json`（280 词表）。下表为 `encode` 得到的 ID、对应词条 bytes 以及 `decode` 结果；全部满足 `decode(encode(s)) == s`。
+模型：`var/m1/tokenizer.json`（280 词表）。下表为 `encode` 得到的 ID、对应词条 bytes 以及 `decode` 结果
 
 | 输入 | IDs | 词条（hex） | decode |
 |---|---|---|---|
@@ -86,21 +77,11 @@ uv run python -m tokenizer_lab_code.cli train --cache var/m1/counts.json --varia
 | `你<|endoftext|>好` | 278, 256, 276 | e4bda0 / 3c7c…7c3e / e5a5bd | `你<|endoftext|>好` |
 | `<|endoftext|>` | 256 | 3c7c656e646f66746578747c3e | `<|endoftext|>` |
 
-要点：
-
-- `你好，世界！` 中 `，` 是完整的 token 274（efbc8c），而 `世`/`界` 是逐字节 token；`！` 被切成 `efbc`+`81`，其中 `efbc` 复用了 `，` 的前缀 token 264。**同一段字节被不同字符共享**，只有拼接后整体 UTF-8 解码才能还原。
-- `你<|endoftext|>好` 说明特殊 token 是硬边界：`你` 与 `好` 没有被合并成 `你好`（尽管词表里存在 279），特殊 token 也没有被吞进普通 pre-token。
-- `aaaa aaa aa a` → `261,261,32,261,97,32,261,32,97`，与第 4 节的分析一致。
 
 ## 7. 为什么 roundtrip 不能独立证明编码正确
 
-`decode(encode(s)) == s` 只证明 **encode 的逆存在且被正确实现**，不证明 encode 采用了训练学到的合并规则。例如下面这些错误实现仍然能完美 roundtrip：
-
-- 完全不合并，每个 UTF-8 字节一个 token（`vocab` 里仍有训练出的词表，但编码只用单字节 ID）；
-- 用“最长匹配”或“当前文本频次”贪心合并，而不是按 merge rank；
-- 把特殊 token 当普通文本编码（或反过来），只要解码时一致，往返仍然成立。
-
-这些实现会产出与训练不一致的 token 序列，直接影响下游模型的 token 分布与压缩率。因此必须额外断言**具体 ID 序列**（本阶段由 `test_c1_rank_not_frequency_or_longest_match`、`test_c1_multi_step_merge` 等测试检查），并核对 A/B 两版每轮 pair、频次和最终 merges 一致，才能说明编码规则正确。
+因为roundtrip只检查“编码后再解码能不能还原原文”，不保证编码出来的token ID 符合正确规则。
+比如编码器和解码器的错误互相抵消。
 
 ## 8. 选做 B 版：一致性、重复计时与解释
 
@@ -113,13 +94,60 @@ uv run python -m tokenizer_lab_code.cli train --cache var/m1/counts.json --varia
 | 2 | B→A | 0.1142 s | 0.0101 s | 11.28× |
 | 3 | A→B | 0.1085 s | 0.0108 s | 10.09× |
 
-- 资源条件：Windows 11 / i7-14650HX / 31.7 GB RAM / Python 3.13.18，单机 CPU，词表 500，样本语料约 3.8 KB。
-- 解释：A 版每轮重新扫描全部 pre-token（O(轮数 × 序列总长)）；B 版只对索引中受影响的 word 做局部差值更新，并用 agenda 维护候选 pair，因此随词表增大差距会更明显。样本很小，绝对时间都在 10 ms 量级，加速比只说明算法复杂度差异，不代表全量语料的绝对耗时。`--debug` 那一次 B 版反而更慢（0.303 s vs 0.105 s），因为每轮额外做了 A1 全量校验，不能用作加速比。
+- 解释：A 版每轮重新扫描全部 pre-token（O(轮数 × 序列总长)）；B 版只对索引中受影响的 word 做局部差值更新，并用 agenda 维护候选 pair，因此随词表增大差距会更明显。
 
-## 9. 选做原规模训练
+## 9. 选做原规模训练：数据、缓存与模型
 
-未做。仓库 `data/` 下只有课程 demo 数据（`manifest.json`、`source_train.txt`、`tokenizer.json`、`train.npy` 等），没有 TinyStoriesV2-GPT4 或 OWT 全量明文，因此未产生 10K / 32K 词表模型，也没有对应的缓存校验和、分项耗时与峰值内存记录。此项留作扩展。
+TinyStoriesV2-GPT4 已完整下载并在 WSL 中完成 10K 词表训练。
 
-## 10. 选做语料分析
+| 项目 | 实际值 |
+|---|---|
+| 训练集 | `data/TinyStoriesV2-GPT4-train.txt`，2,227,753,162 B（约 2.07 GiB），sha256 `6418d412…c90443` |
+| 验证集 | `data/TinyStoriesV2-GPT4-valid.txt`，22,502,601 B（约 21.5 MiB） |
+| 预分词缓存 | `var/m1/tinystories-counts.json`，2,772,501 B，sha256 `c6f116d9…586b9c` |
+| 缓存可复现性 | 重新执行一次预分词得到 `tinystories-counts2.json`，与上一份 **sha256 完全相同** |
+| 编码后 token 数 | train 541,229,347；valid 5,465,883（记录于 `var/course_data/manifest.json`） |
+| 模型（A 版） | `var/m1/tinystories-B-10k.json`，metadata `variant = naive` |
+| 模型（B 版） | `var/m1/tinystories-incremental-10k.json`，metadata `variant = incremental` |
+| 目标 / 实际词表 | 10000 / 10000（256 个基础字节 + 1 个特殊 token + 9743 个合并） |
 
-未做。原因同上：缺少 TinyStories / OWT 训练与验证明文，无法给出两版词表的最长普通 token、压缩率和跨语料比较；不做推测性数据。
+说明：`tinystories-B-10k.json` 沿用早期命名，**实际是 naive 版**跑出来的；B 版是后来单独训练的 `tinystories-incremental-10k.json`。两份模型的 `vocab` 与 `merges` 完全相同。
+
+OWT 32K：**未完成**。已下载 `owt_train.txt.gz` 4,591,240,837 B 并解压为 11,920,511,059 B（`owt_valid.txt.gz` 111,785,382 B → 289,998,753 B）。执行 `pretokenize --workers 8` 时子进程被系统 OOM 终止，报 `BrokenProcessPool: A process in the process pool was terminated abruptly`，未生成缓存和模型，因此没有 32K 词表。
+
+## 10. 选做原规模训练：分项耗时、内存、CPU 与进程数
+
+| 阶段 | 数值 | 来源 |
+|---|---|---|
+| 预分词（整条命令） | 墙钟 **3:15.34**（195.34 s），User 370.66 s，System 16.41 s，CPU 198% | `var/m1/pretok-resource.txt` |
+| 缓存读取 | naive `input_seconds = 0.0607 s`；incremental `input_seconds = 0.0274 s` | 模型 metadata |
+| BPE 训练（naive 10K） | **1858.02 s** | 模型 metadata |
+| BPE 训练（incremental 10K） | **3.165 s** | 模型 metadata |
+| 峰值内存 | Maximum resident set size **5,455,092 KiB ≈ 5.2 GiB** | GNU time |
+| CPU | Intel Core i7-14650HX，16 核 / 24 逻辑线程（宿主） | 系统信息 |
+| 预分词进程数 | **2**（`--workers 2`） | 实际命令 |
+
+测量方法：
+
+```bash
+/usr/bin/time -v -o var/m1/pretok-resource.txt \
+  uv run python -m tokenizer_lab_code.cli pretokenize \
+  --input data/TinyStoriesV2-GPT4-train.txt --workers 2 \
+  --special-token '<|endoftext|>' --output var/m1/tinystories-counts2.json
+```
+
+口径说明：
+
+- `pretokenize` 的 `input_seconds` 是预分词时间，不含随后计算源文件 SHA-256 和保存缓存；`train --cache` 的 `input_seconds` 是**读缓存**时间，不能当预分词时间报。
+- GNU time 的 `Maximum resident set size` 只统计被计时进程树的峰值；2 个 worker 并发时它**不是所有进程内存的总和**，整体峰值应以平台监控为准。
+- `train` 命令没有用 `/usr/bin/time` 包裹，只有模型 metadata 里的内部计时，因此没有 10K 训练阶段的独立内存数字。
+
+## 11. 选做语料分析
+
+- **最长普通 token**（排除特殊 token）：id 7160，**15 bytes**，`b' accomplishment'`，解码为 `' accomplishment'`。解释：TinyStories 用词简单、重复度高，带前导空格的常见长词能在 10K 预算内被完整合并。
+- **验证文档压缩率**：从各 valid 文件开头读取前 8 MB，按 `<|endoftext|>` 切分，取前 10 篇完整文档，特殊 token 不计入，用 TinyStories 10K 词表编码：
+
+| 语料 | 文档数 | UTF-8 字节 | token 数 | bytes/token | 单篇范围 |
+|---|---:|---:|---:|---:|---|
+| TinyStories valid | 10 | 10,778 | 2,687 | **4.011** | 3.591–4.389 |
+| OWT valid | 10 | 50,460 | 14,821 | **3.405** | 2.780–3.857 |

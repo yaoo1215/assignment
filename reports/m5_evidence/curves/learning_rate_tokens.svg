@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="548" viewBox="0 0 900 548">
+<rect width="100%" height="100%" fill="white"/>
+<g font-family="sans-serif" font-size="14" fill="#172033">
+<text x="70" y="30" font-size="21">Validation loss</text>
+<path d="M80 380.0 H840" stroke="#e2e8f0"/>
+<text x="15" y="385.0">1.801</text>
+<text x="60.0" y="410">0</text>
+<path d="M80 316.0 H840" stroke="#e2e8f0"/>
+<text x="15" y="321.0">3.426</text>
+<text x="212.0" y="410">8.2e+05</text>
+<path d="M80 252.0 H840" stroke="#e2e8f0"/>
+<text x="15" y="257.0">5.051</text>
+<text x="364.0" y="410">1.6e+06</text>
+<path d="M80 188.0 H840" stroke="#e2e8f0"/>
+<text x="15" y="193.0">6.676</text>
+<text x="516.0" y="410">2.5e+06</text>
+<path d="M80 124.0 H840" stroke="#e2e8f0"/>
+<text x="15" y="129.0">8.300</text>
+<text x="668.0" y="410">3.3e+06</text>
+<path d="M80 60.0 H840" stroke="#e2e8f0"/>
+<text x="15" y="65.0">9.925</text>
+<text x="820.0" y="410">4.1e+06</text>
+<text x="400" y="435">tokens</text>
+<polyline points="80.00,86.67 232.00,302.51 384.00,330.36 536.00,341.22 688.00,347.15 840.00,351.42" fill="none" stroke="#2563eb" stroke-width="2"/>
+<text x="80" y="465" fill="#2563eb">m5_lr_0p0015_trial</text>
+<polyline points="80.00,86.67 232.00,292.17 384.00,324.32 536.00,336.35 688.00,343.13 840.00,347.86" fill="none" stroke="#dc2626" stroke-width="2"/>
+<text x="80" y="487" fill="#dc2626">m5_lr_0p002_trial</text>
+<polyline points="80.00,86.67 232.00,310.08 384.00,334.77 536.00,344.00 688.00,349.21 840.00,353.33" fill="none" stroke="#059669" stroke-width="2"/>
+<text x="80" y="509" fill="#059669">m5_lr_0p0025_trial</text>
+<polyline points="80.00,86.67 232.00,312.29 384.00,335.43 536.00,344.27 688.00,349.49 840.00,353.13" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<text x="80" y="531" fill="#7c3aed">m5_lr_0p003_trial</text>
+</g></svg>
