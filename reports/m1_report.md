@@ -113,7 +113,17 @@ TinyStoriesV2-GPT4 已完整下载并在 WSL 中完成 10K 词表训练。
 
 说明：`tinystories-B-10k.json` 沿用早期命名，**实际是 naive 版**跑出来的；B 版是后来单独训练的 `tinystories-incremental-10k.json`。两份模型的 `vocab` 与 `merges` 完全相同。
 
-OWT 32K：**未完成**。已下载 `owt_train.txt.gz` 4,591,240,837 B 并解压为 11,920,511,059 B（`owt_valid.txt.gz` 111,785,382 B → 289,998,753 B）。执行 `pretokenize --workers 8` 时子进程被系统 OOM 终止，报 `BrokenProcessPool: A process in the process pool was terminated abruptly`，未生成缓存和模型，因此没有 32K 词表。
+OWT 32K：在 `owt_train.txt` 前 2 GiB 连续子集上完成训练（全量约 11.9 GB 预分词受内存限制会 OOM，`--workers 8` 时子进程被系统终止，报 `BrokenProcessPool`）。词表 32,000 = 256 个基础字节 + 1 个特殊 token + 31,743 个合并，序列化为 `var/m1/owt-32k.json`（metadata `variant = incremental`）。
+
+| 项目 | 实际值 |
+|---|---|
+| 输入缓存 | `var/m1/owt_shards/owt_00.counts.json`（train 前 2 GiB 的预分词缓存） |
+| 缓存读取 | `input_seconds = 2.74 s` |
+| BPE 训练 | `training_seconds = 316.09 s`；墙钟 5:19.42 |
+| 峰值内存 | Maximum resident set size 3,728,516 KiB ≈ **3.73 GB**（`var/m1/owt-bpe-resource.txt`） |
+| 最长普通 token | id 26,150，**64 bytes**，`b'--------…--------'`（64 个连字符） |
+
+最长 token 合理：OWT 是网页文本，`-----` 这类重复分隔线/ASCII 装饰极常见，会被 BPE 合并成单 token，属语料特征而非错误。与 TinyStories 10K（9,743 merges，最长 15 字节的普通词 `' accomplishment'`）相比，OWT 32K 的 merge 数约为其 3.3 倍，最长 token 是重复连字符，且词表还包含重复破折号 `——…`、项目符号 `•…` 等排版符号串，符合网页语料词形更杂的特点。
 
 ## 10. 选做原规模训练：分项耗时、内存、CPU 与进程数
 
@@ -147,7 +157,8 @@ OWT 32K：**未完成**。已下载 `owt_train.txt.gz` 4,591,240,837 B 并解压
 - **最长普通 token**（排除特殊 token）：id 7160，**15 bytes**，`b' accomplishment'`，解码为 `' accomplishment'`。解释：TinyStories 用词简单、重复度高，带前导空格的常见长词能在 10K 预算内被完整合并。
 - **验证文档压缩率**：从各 valid 文件开头读取前 8 MB，按 `<|endoftext|>` 切分，取前 10 篇完整文档，特殊 token 不计入，用 TinyStories 10K 词表编码：
 
-| 语料 | 文档数 | UTF-8 字节 | token 数 | bytes/token | 单篇范围 |
-|---|---:|---:|---:|---:|---|
-| TinyStories valid | 10 | 10,778 | 2,687 | **4.011** | 3.591–4.389 |
-| OWT valid | 10 | 50,460 | 14,821 | **3.405** | 2.780–3.857 |
+| 语料 | 分词器 |	文档数 | UTF-8 字节 |	token 数 | bytes/token
+| TinyStories valid |	TinyStories 10K |	10 | 10,778 |	2,685 |	4.014
+|OWT valid | OWT 32K | 10	| 50,460 | 11,205 | 4.503
+|OWT valid | TinyStories 10K | 10 | 50,460 | 14,821	| 3.405
+用 TinyStories 分词器编码 OWT 的 bytes/token 明显低于 OWT 32K（约 3.4 vs 4.5），说明跨域词表失配会让同样的文本切出更多 token、压缩率下降；仍能无损解码。
