@@ -4,6 +4,8 @@
 
 代码来源 commit、主要修改与排错记录。
 
+reports/m4_submission保存 M4 训练实验的配置、运行曲线、逐步指标、数据与代码来源信息，以及生成样本。补充完成后，该目录还应包含实验报告、提交清单和固定 batch 过拟合/恢复验证结果。训练 checkpoint 不放入提交包。
+
 ## 正确性
 
 - 阶段验收结果；输入/目标错一位的例子。
@@ -32,7 +34,7 @@ recovery_max_abs_diff = 0.0
  uv run pytest milestone_tests/test_m4.py \
   -k test_gradient_accumulation_matches_full_batch -q
   1 passed, 6 deselected in 1.22s
-在固定随机种子和相同模型初始参数下，使用同一批数据分别进行一次完整 batch 计算和多个 microbatch 梯度累积。测试比较两者更新前的梯度，结果符合预设误差范围，说明梯度累积实现与完整 batch 的梯度一致
+ 在固定随机种子和相同模型初始参数下，使用同一批数据分别进行一次完整 batch 计算和多个 microbatch 梯度累积。测试比较两者更新前的梯度，结果符合预设误差范围，说明梯度累积实现与完整 batch 的梯度一致
 - 一个实际排查的问题、证据与修复。
 现象：训练第一次只记录到第 200 步，日志末尾停在 step 200。
 排查证据：`metrics.jsonl` 最后一条是 step 200，检查点 last.pt 存在；配置的目标步数是 500。
